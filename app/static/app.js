@@ -18,6 +18,7 @@
     loadingState: document.getElementById("loading-state"),
     dashboard: document.getElementById("dashboard"),
     profileCard: document.getElementById("profile-card"),
+    profileSummary: document.getElementById("profile-summary"),
     kpiGrid: document.getElementById("kpi-grid"),
     truncationNotice: document.getElementById("truncation-notice"),
     languageSubtitle: document.getElementById("language-subtitle"),
@@ -133,6 +134,14 @@
     ]);
   }
 
+  function iconDownload() {
+    return createSvg("0 0 24 24", 14, 14, [
+      { attrs: { d: "M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" } },
+      { attrs: { d: "m7 10 5 5 5-5" } },
+      { attrs: { d: "M12 15V3" } },
+    ]);
+  }
+
   function makeEl(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -240,6 +249,112 @@
     el.errorBanner.classList.add("hidden");
   }
 
+  /* ---------- Summary & Export Helpers ---------- */
+
+  function formatNameList(names) {
+    if (names.length <= 1) return names[0] || "";
+    if (names.length === 2) return `${names[0]} and ${names[1]}`;
+    return `${names.slice(0, -1).join(", ")}, and ${names[names.length - 1]}`;
+  }
+
+  function getMostUsedLanguages(languages) {
+    if (!Array.isArray(languages) || languages.length === 0) return [];
+    const maxCount = Math.max(...languages.map((lang) => Number(lang.count) || 0));
+    if (maxCount <= 0) return [];
+    return languages.filter((lang) => (Number(lang.count) || 0) === maxCount);
+  }
+
+  function buildProfileSummary(data) {
+    const profile = data.profile || {};
+    const stats = data.stats || {};
+    const topLanguages = getMostUsedLanguages(data.languages);
+    const handle = profile.login ? `@${profile.login}` : "this user";
+    const scope = stats.is_truncated
+      ? `the most recently updated ${formatExact(stats.repos_analyzed)} public repositories`
+      : "public repositories";
+
+    if (topLanguages.length === 0) {
+      const text =
+        (Number(stats.repos_analyzed) || 0) === 0
+          ? `${handle} has no public repositories to summarize yet.`
+          : `None of ${handle}'s analyzed ${scope} report a primary programming language.`;
+      return {
+        most_used_languages: [],
+        is_tie: false,
+        repo_count: 0,
+        percentage: 0,
+        text,
+      };
+    }
+
+    const repoCount = Number(topLanguages[0].count) || 0;
+    const percentage = Number(topLanguages[0].percentage) || 0;
+    const isTie = topLanguages.length > 1;
+    const langNames = formatNameList(topLanguages.map((lang) => lang.name));
+    const totalWithLang = Number(stats.repos_with_language) || repoCount;
+    const repoWord = repoCount === 1 ? "repository" : "repositories";
+    const basisNote =
+      totalWithLang === 1
+        ? "1 repository with a detected language"
+        : `${formatExact(totalWithLang)} repositories with a detected language`;
+
+    const text = isTie
+      ? `${langNames} are tied as the most frequently used primary programming languages across ${handle}'s ${scope} (${formatExact(repoCount)} ${repoWord} each · ${percentage}% of ${basisNote}).`
+      : `${langNames} is the most frequently used primary programming language across ${handle}'s ${scope} (${formatExact(repoCount)} of ${basisNote} · ${percentage}%).`;
+
+    return {
+      most_used_languages: topLanguages.map((lang) => ({
+        name: lang.name,
+        count: repoCount,
+        percentage,
+        color: lang.color,
+      })),
+      is_tie: isTie,
+      repo_count: repoCount,
+      percentage,
+      text,
+    };
+  }
+
+  function buildExportPayload(data) {
+    return {
+      exported_at: new Date().toISOString(),
+      summary: buildProfileSummary(data),
+      ...data,
+    };
+  }
+
+  let exportFeedbackTimer = null;
+
+  function exportProfileJson(button) {
+    if (!currentData) return;
+    const rawLogin = (currentData.profile && currentData.profile.login) || "user";
+    const safeLogin = rawLogin.replace(/[^A-Za-z0-9-]/g, "_") || "user";
+    const filename = `github-profile-${safeLogin}.json`;
+    const jsonText = JSON.stringify(buildExportPayload(currentData), null, 2);
+
+    const blob = new Blob([jsonText], { type: "application/json;charset=utf-8" });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 0);
+
+    if (button) {
+      const label = button.querySelector(".export-label");
+      if (label) label.textContent = "Exported!";
+      button.classList.add("is-exported");
+      if (exportFeedbackTimer) clearTimeout(exportFeedbackTimer);
+      exportFeedbackTimer = setTimeout(() => {
+        if (label) label.textContent = "Export JSON";
+        button.classList.remove("is-exported");
+      }, 1800);
+    }
+  }
+
   /* ---------- Rendering ---------- */
 
   function renderProfile(profile) {
@@ -307,6 +422,16 @@
     main.appendChild(details);
     el.profileCard.appendChild(main);
 
+    const actions = makeEl("div", "profile-actions");
+
+    const exportBtn = makeEl("button", "profile-link-btn");
+    exportBtn.type = "button";
+    exportBtn.title = "Download analyzed profile data as JSON";
+    exportBtn.appendChild(iconDownload());
+    exportBtn.appendChild(makeEl("span", "export-label", "Export JSON"));
+    exportBtn.addEventListener("click", () => exportProfileJson(exportBtn));
+    actions.appendChild(exportBtn);
+
     const safeProfileUrl = sanitizeUrl(profile.html_url);
     if (safeProfileUrl) {
       const linkBtn = makeEl("a", "profile-link-btn");
@@ -315,7 +440,39 @@
       linkBtn.rel = "noopener noreferrer";
       linkBtn.appendChild(makeEl("span", "", "View on GitHub"));
       linkBtn.appendChild(iconExternal());
-      el.profileCard.appendChild(linkBtn);
+      actions.appendChild(linkBtn);
+    }
+
+    el.profileCard.appendChild(actions);
+  }
+
+  function renderProfileSummary(data) {
+    el.profileSummary.innerHTML = "";
+    const summary = buildProfileSummary(data);
+
+    const content = makeEl("div", "summary-content");
+    content.appendChild(makeEl("h2", "summary-heading", "Profile Summary"));
+    content.appendChild(makeEl("p", "summary-text", summary.text));
+    el.profileSummary.appendChild(content);
+
+    if (summary.most_used_languages.length > 0) {
+      const badges = makeEl("div", "summary-badges");
+      summary.most_used_languages.forEach((lang) => {
+        const badge = makeEl("span", "summary-lang-badge");
+        const dot = makeEl("span", "lang-dot");
+        dot.style.backgroundColor = lang.color || "#94a3b8";
+        badge.appendChild(dot);
+        badge.appendChild(makeEl("span", "", lang.name));
+        badge.appendChild(
+          makeEl(
+            "span",
+            "summary-lang-meta",
+            `${formatExact(lang.count)} · ${lang.percentage}%`
+          )
+        );
+        badges.appendChild(badge);
+      });
+      el.profileSummary.appendChild(badges);
     }
   }
 
@@ -631,6 +788,7 @@
   function renderDashboard(data) {
     currentData = data;
     renderProfile(data.profile);
+    renderProfileSummary(data);
     renderKpis(data.profile, data.stats);
 
     if (data.stats.is_truncated) {

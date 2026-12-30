@@ -544,6 +544,14 @@ main {
   text-decoration: underline;
 }
 
+.profile-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  flex-shrink: 0;
+}
+
 .profile-link-btn {
   display: inline-flex;
   align-items: center;
@@ -553,11 +561,13 @@ main {
   border: 1px solid var(--border-strong);
   background: var(--bg-elevated);
   color: var(--text);
+  font-family: inherit;
   font-size: 0.88rem;
   font-weight: 550;
   text-decoration: none;
   white-space: nowrap;
-  transition: border-color 0.15s ease, background-color 0.15s ease, transform 0.15s ease;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
 }
 
 .profile-link-btn:hover {
@@ -565,6 +575,67 @@ main {
   background: var(--accent-soft);
   color: var(--accent-text);
   transform: translateY(-1px);
+}
+
+.profile-link-btn.is-exported {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+/* Profile Summary */
+.profile-summary {
+  padding: 1.05rem 1.35rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.25rem;
+}
+
+.summary-content {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.summary-heading {
+  margin: 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.summary-text {
+  margin: 0.25rem 0 0;
+  font-size: 0.94rem;
+  color: var(--text);
+}
+
+.summary-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.summary-lang-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.35rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.summary-lang-meta {
+  color: var(--text-muted);
+  font-weight: 500;
 }
 
 /* KPI Grid */
@@ -1001,7 +1072,7 @@ main {
     flex-direction: column;
   }
 
-  .profile-link-btn {
+  .profile-actions {
     align-self: flex-start;
   }
 }
